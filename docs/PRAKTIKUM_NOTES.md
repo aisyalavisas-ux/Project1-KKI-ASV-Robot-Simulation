@@ -115,6 +115,12 @@ File ini menentukan tampilan RViz 2 dengan fixed frame `map`. Konfigurasi menamp
 
 File ini menjalankan fungsi perencanaan dari `course.py` dan `planner.py` menggunakan model gerak numerik sederhana. Pengujian dapat dijalankan tanpa mengaktifkan ROS 2 atau Gazebo. Oleh karena itu, hasil file ini harus dibedakan dari hasil pengujian runtime simulasi terintegrasi.
 
+### 9. `package.xml`, `setup.py`, `setup.cfg`, dan `launch/kki_sim.launch.py` – Integrasi Package ROS 2
+
+Repository dilengkapi metadata package `ament_python` dengan nama `kki_asv_sim`. `setup.py` memasang modul `course`, `planner`, dan `mission`, serta menyediakan executable `kki_mission`. Launch file `kki_sim.launch.py` dirancang untuk menjalankan Gazebo, ROS-Gazebo bridge, node misi, dan RViz 2 dari satu perintah `ros2 launch`.
+
+Penambahan package ini mempermudah instalasi dan startup, tetapi keberhasilan `colcon build` dan launch terintegrasi tetap harus diverifikasi pada komputer Ubuntu 24.04 / ROS 2 Jazzy / Gazebo Harmonic yang digunakan untuk praktikum.
+
 ## G. Arsitektur dan Alur Kerja Sistem
 
 Alur komunikasi utama sistem adalah:
@@ -215,6 +221,21 @@ Untuk pengujian numerik mandiri:
 python3 test_plan.py
 ```
 
+### Menjalankan sebagai package ROS 2
+
+Repository menyediakan metadata `ament_python` dan launch file. Untuk membangun package, letakkan repository di dalam folder `src` workspace ROS 2, kemudian jalankan:
+
+```bash
+cd ~/ros2_ws
+source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install --packages-select kki_asv_sim
+source install/setup.bash
+ros2 launch kki_asv_sim kki_sim.launch.py
+```
+
+Perintah launch dirancang untuk menjalankan Gazebo, bridge, node misi, dan RViz 2. Jalankan pengujian ini pada komputer target dan catat hasil aktualnya sebelum menyatakan package telah tervalidasi.
+
 ## J. Hasil Pengujian dan Bukti Praktikum
 
 ### 1. Hasil pengujian numerik
@@ -286,20 +307,20 @@ Bukti screenshot dan video melengkapi hasil numerik karena memperlihatkan keluar
 1. Model pada world saat ini adalah robot darat berpenggerak diferensial; belum merupakan model kendaraan permukaan air.
 2. `test_plan.py` menggunakan model gerak numerik sederhana dan tidak menggantikan uji integrasi ROS 2/Gazebo.
 3. Deteksi kotak menggunakan ambang HSV tetap sehingga dapat dipengaruhi pencahayaan dan kondisi citra.
-4. Node misi dijalankan langsung sebagai skrip Python. Repository belum menyediakan struktur package ROS 2 lengkap berupa `package.xml`, `setup.py`, dan launch file khusus.
+4. Repository sudah dilengkapi metadata package `ament_python` dan launch file, tetapi `colcon build` dan launch terintegrasi belum diverifikasi pada komputer target. Sampai verifikasi tersebut selesai, metode menjalankan node secara langsung tetap tersedia sebagai alternatif.
 5. Pemetaan topic pada bridge perlu diperiksa pada lingkungan ROS 2 dan Gazebo tempat proyek dijalankan.
 6. Dokumentasi yang tersedia berfokus pada simulasi; tidak ada hasil pengujian perangkat keras robot nyata yang dinyatakan dalam laporan ini.
 
 ## M. Kesimpulan
 
-Praktikum ini menghasilkan proyek simulasi navigasi robot bergerak menggunakan ROS 2 Jazzy dan Gazebo Harmonic. Source code memisahkan konfigurasi lintasan, pembentukan world, perencanaan jalur, pengendalian misi, komunikasi topic, pemrosesan citra, dan visualisasi RViz 2.
+Praktikum ini menghasilkan proyek simulasi navigasi robot bergerak menggunakan ROS 2 Jazzy dan Gazebo Harmonic. Source code memisahkan konfigurasi lintasan, pembentukan world, perencanaan jalur, pengendalian misi, komunikasi topic, pemrosesan citra, dan visualisasi RViz 2. Repository juga dilengkapi metadata package `ament_python` dan launch file untuk memudahkan pembangunan serta startup sistem; keduanya tetap memerlukan verifikasi `colcon build` dan runtime pada komputer target.
 
 Pengujian numerik `test_plan.py` menunjukkan bahwa tiga segmen misi mencapai status `ok` pada model gerak yang digunakan dalam skrip. Dokumentasi screenshot Gazebo, RViz 2, hasil foto kotak biru dan hijau, serta video demonstrasi disediakan sebagai bukti visual pekerjaan. Hasil numerik dan bukti visual tersebut harus dibaca sesuai ruang lingkup masing-masing; hasil uji numerik tidak boleh dianggap sebagai metrik pengukuran langsung dari Gazebo.
 
 ## N. Saran Pengembangan
 
 1. Memastikan model dan istilah proyek sesuai dengan spesifikasi tugas KKI yang sebenarnya.
-2. Membuat package ROS 2 lengkap agar program dapat dibangun dan dijalankan melalui `colcon` serta launch file.
+2. Memverifikasi package `ament_python` dengan `colcon build` dan menguji launch file yang menjalankan seluruh komponen.
 3. Menambahkan pemeriksaan otomatis untuk validitas SDF dan ketersediaan topic bridge.
 4. Menguji perpindahan state misi dan perilaku saat odometri atau kamera terputus.
 5. Mencatat metrik runtime seperti waktu misi aktual, galat lintasan, tingkat keberhasilan deteksi, dan jumlah foto yang tersimpan.

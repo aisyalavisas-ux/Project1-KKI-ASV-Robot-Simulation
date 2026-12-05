@@ -57,6 +57,14 @@ Project1-KKI-ASV-Robot-Simulation/
 ├── README.md
 ├── .gitignore
 ├── GITHUB_UPLOAD_GUIDE.md
+├── package.xml
+├── setup.py
+├── setup.cfg
+├── resource/
+│   └── kki_asv_sim
+├── launch/
+│   └── kki_sim.launch.py
+├── ROS2_PACKAGE_SETUP.md
 ├── course.py
 ├── planner.py
 ├── generate_world.py
@@ -89,6 +97,8 @@ Project1-KKI-ASV-Robot-Simulation/
 | `test_plan.py` | Runs a standalone numerical test of the route planner and simplified robot motion model; it does not start ROS 2 or Gazebo. |
 | `kki.rviz` | Provides the RViz 2 display configuration. |
 | `config/ros_gz_bridge.yaml` | Defines the ROS 2 ↔ Gazebo bridge mappings for velocity, odometry, and camera topics. Verify the mappings on the target machine when running the integrated system. |
+| `package.xml`, `setup.py`, `setup.cfg` | Define the `ament_python` package metadata, installed Python modules, runtime dependencies, and `kki_mission` command. |
+| `launch/kki_sim.launch.py` | Starts Gazebo, the configured bridge, the mission node, and RViz 2 from one ROS 2 launch command. |
 | `docs/PRAKTIKUM_NOTES.md` | Contains the practical-work background, objectives, method, program descriptions, test evidence, limitations, and conclusion. |
 
 ## Software Requirements
@@ -123,11 +133,52 @@ Check the required tools:
 ros2 --help
 gz sim --help
 ros2 pkg list | grep ros_gz
+colcon --help
 ```
 
-## How to Run the Simulation
+## Build as a ROS 2 Package
 
-Run the commands from the repository root. Use separate terminals for the components.
+The repository root is configured as an `ament_python` package named `kki_asv_sim`. The existing `course.py`, `planner.py`, and `mission.py` files are installed as Python modules; they are not duplicated in a second source folder.
+
+Place or clone the repository under a ROS 2 workspace `src/` directory. For a fresh workspace:
+
+```bash
+mkdir -p ~/ros2_ws/src
+cd ~/ros2_ws/src
+git clone https://github.com/aisyalavisas-ux/Project1-KKI-ASV-Robot-Simulation.git kki_asv_sim
+cd ~/ros2_ws
+source /opt/ros/jazzy/setup.bash
+sudo apt update
+sudo apt install ros-jazzy-ros-gz python3-numpy python3-opencv
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install --packages-select kki_asv_sim
+source install/setup.bash
+```
+
+For an existing local copy, place that repository directory under `~/ros2_ws/src/kki_asv_sim` before building.
+
+## Launch the Complete Simulation
+
+After the build succeeds and the workspace has been sourced, run:
+
+```bash
+ros2 launch kki_asv_sim kki_sim.launch.py
+```
+
+By default, the launch file starts Gazebo Harmonic, the ROS-Gazebo bridge, the `kki_mission` node, and RViz 2. Optional arguments are:
+
+```bash
+ros2 launch kki_asv_sim kki_sim.launch.py use_rviz:=false
+ros2 launch kki_asv_sim kki_sim.launch.py start_gazebo:=false
+ros2 launch kki_asv_sim kki_sim.launch.py start_bridge:=false
+ros2 launch kki_asv_sim kki_sim.launch.py start_mission:=false
+```
+
+Use `start_gazebo:=false` only if the matching world is already running, and `start_bridge:=false` only if the configured ROS-Gazebo bridges are already active. See [`ROS2_PACKAGE_SETUP.md`](ROS2_PACKAGE_SETUP.md) for the complete package setup and verification steps.
+
+## Manual Simulation Startup (Alternative)
+
+The following separate-terminal method is retained for debugging and for users who prefer to start each component individually. Run the commands from the repository root.
 
 ### Terminal 1 – Gazebo world
 
@@ -212,7 +263,7 @@ The following figures document the Gazebo environment, RViz visualization, and t
 
 ## Project Demonstration Video
 
-[▶ Watch Project Demonstration](https://drive.google.com/drive/folders/1jkNMkO_0L789tepR6YuTf7T6vdQblZ1S?usp=sharing)
+The demonstration video is stored separately to keep the Git repository lightweight.
 
 **Video link:** Add the shareable YouTube or Google Drive URL here after setting its access to *Unlisted* or *Anyone with the link – Viewer*.
 
@@ -249,7 +300,7 @@ The three route segments reached the `ok` condition in this standalone numerical
 ## Future Development
 
 1. Confirm and align the robot model with the exact KKI task specification, particularly whether the required platform is a ground robot or an Autonomous Surface Vehicle.
-2. Add a ROS 2 package structure and launch file to simplify system startup.
+2. Complete and document the `colcon build` and integrated launch verification on the target system.
 3. Add repeatable integration tests for Gazebo, bridge topics, camera input, and mission-state transitions.
 4. Record quantitative runtime metrics such as path-tracking error, mission duration, and photo-detection performance.
 5. Document calibration procedures for HSV colour thresholds.
