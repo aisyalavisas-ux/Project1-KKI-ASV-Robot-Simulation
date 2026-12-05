@@ -1,80 +1,225 @@
-# Catatan Praktikum – KKI ASV 2026 Robot Simulation
+# Dokumentasi Praktikum – KKI 2026 Robot Navigation Simulation
+
+**Teknologi:** ROS 2 Jazzy · Gazebo Harmonic · Python · OpenCV · RViz 2  
+**Jenis model pada source code:** robot darat *differential-drive* dengan kamera simulasi
+
+> **Catatan ruang lingkup:** Nama repository tetap menggunakan istilah KKI ASV sesuai nama proyek yang diberikan. Namun, model pada `kki_asv_world.sdf` yang tersedia saat ini adalah robot darat berpenggerak diferensial, bukan kendaraan permukaan air (*Autonomous Surface Vehicle*). Penjelasan teknis dalam laporan ini mengikuti model yang benar-benar ada pada source code.
 
 ## A. Judul Praktikum
 
-Simulasi Navigasi Otonom Robot Darat Menggunakan ROS 2 dan Gazebo Harmonic.
+**Perancangan dan Simulasi Navigasi Otonom Robot Darat Menggunakan ROS 2 Jazzy dan Gazebo Harmonic**
 
-## B. Latar Belakang
+## B. Ringkasan
 
-Pengujian algoritma navigasi robot dapat dilakukan terlebih dahulu dalam lingkungan simulasi sebelum diterapkan pada perangkat nyata. Simulasi memungkinkan lintasan, posisi objek, gerakan robot, data odometri, dan kamera diamati dalam lingkungan yang dapat dikendalikan.
+Praktikum ini mengembangkan lingkungan simulasi robot bergerak pada Gazebo Harmonic dan sistem navigasi berbasis ROS 2. Konfigurasi lintasan dan titik misi disimpan pada program Python, kemudian digunakan untuk membentuk jalur robot. Jalur dibuat menggunakan interpolasi Catmull–Rom, sedangkan perintah kecepatan linear dan angular dihitung menggunakan algoritma Pure Pursuit.
 
-Pada proyek ini dibuat lintasan berukuran 30 × 30 meter dengan pasangan penanda merah–hijau, dua area kotak berwarna, serta area dermaga. Robot yang digunakan pada berkas SDF adalah robot darat berpenggerak diferensial dan dilengkapi kamera simulasi.
+Node misi membaca data odometri dan citra kamera, mengirim perintah gerak, menjalankan urutan misi menuju area kotak biru dan hijau, mengambil gambar pada kedua area tersebut, lalu melanjutkan perjalanan ke titik docking. Informasi jalur, marker lapangan, posisi robot, dan jejak pergerakan diterbitkan agar dapat ditampilkan di RViz 2.
 
-## C. Tujuan
+## C. Latar Belakang
 
-1. Membuat lingkungan lintasan robot menggunakan Gazebo Harmonic.
-2. Menentukan koordinat dan urutan misi robot melalui program Python.
+Pengembangan dan pengujian navigasi robot membutuhkan lingkungan yang memungkinkan lintasan, posisi objek, pergerakan, odometri, dan sensor diamati secara terkontrol. Simulasi membantu proses pengembangan karena konfigurasi lingkungan serta parameter navigasi dapat diperiksa dan diubah sebelum pendekatan diterapkan pada perangkat fisik.
+
+Pada proyek ini, lingkungan dibuat dalam bentuk world SDF dengan area lapangan 30 × 30 meter, sepuluh pasang marker merah–hijau, dua objek kotak berwarna, area docking, robot berpenggerak diferensial, dan kamera simulasi. Program ROS 2 mengatur urutan misi dan komunikasi data dengan simulasi Gazebo melalui `ros_gz_bridge`.
+
+## D. Tujuan Praktikum
+
+1. Membuat lingkungan simulasi dan objek lintasan menggunakan Gazebo Harmonic.
+2. Mengatur koordinat lapangan, titik awal, target, dan urutan misi melalui Python.
 3. Membentuk jalur yang halus menggunakan Catmull–Rom spline.
-4. Mengendalikan robot mengikuti jalur menggunakan Pure Pursuit.
-5. Menerima data pose dan citra kamera melalui ROS 2.
-6. Memeriksa warna biru dan hijau pada citra menggunakan OpenCV.
-7. Menampilkan jalur, posisi, jejak robot, marker, dan gambar melalui RViz.
-8. Melakukan uji numerik algoritma jalur sebelum uji sistem terintegrasi.
+4. Menghitung perintah kecepatan robot menggunakan Pure Pursuit.
+5. Menggunakan ROS 2 untuk menerima odometri dan citra kamera serta mengirim perintah gerak.
+6. Menghubungkan Gazebo Transport dengan ROS 2 menggunakan `ros_gz_bridge`.
+7. Memproses citra kamera untuk memeriksa area berwarna biru dan hijau menggunakan OpenCV.
+8. Menampilkan jalur, marker, posisi, jejak robot, dan data gambar melalui RViz 2.
+9. Menguji logika perencanaan jalur secara numerik dan mendokumentasikan bukti simulasi.
 
-## D. Perangkat Lunak dan Komponen
+## E. Perangkat dan Lingkungan Pengembangan
 
-- Ubuntu 24.04.
-- ROS 2 Jazzy.
-- Gazebo Harmonic.
-- Python 3.
-- NumPy dan OpenCV.
-- `ros_gz_bridge` untuk pertukaran pesan ROS 2 dan Gazebo Transport.
-- RViz 2 untuk visualisasi.
+| Komponen | Penggunaan |
+|---|---|
+| Ubuntu 24.04 | Sistem operasi pengembangan |
+| ROS 2 Jazzy | Middleware komunikasi dan node misi |
+| Gazebo Harmonic | Simulasi world, robot, gerak, odometri, dan kamera |
+| Python 3 | Konfigurasi lintasan, perencanaan, dan logika misi |
+| NumPy | Operasi numerik pada pemrosesan citra |
+| OpenCV | Pemrosesan citra, segmentasi warna HSV, dan pemeriksaan kontur |
+| `ros_gz_bridge` | Pertukaran pesan antara Gazebo Transport dan ROS 2 |
+| RViz 2 | Visualisasi jalur, marker, pose, jejak, dan gambar |
 
-## E. Deskripsi Program
+## F. Deskripsi Struktur dan Fungsi Program
 
-### 1. `course.py`
+### 1. `course.py` – Konfigurasi Lapangan dan Misi
 
-Menyimpan konfigurasi lapangan dan misi. Data di dalamnya meliputi ukuran lapangan 30 × 30 meter, sepuluh pasangan marker merah–hijau, posisi kotak biru dan hijau, titik awal robot, posisi dermaga, dan tiga segmen perjalanan.
+File ini menyimpan parameter lingkungan dan titik navigasi, antara lain:
 
-### 2. `planner.py`
+- Ukuran lapangan 30 × 30 meter.
+- Sepuluh pasang marker merah–hijau.
+- Koordinat kotak biru dan kotak hijau.
+- Posisi awal dan orientasi awal robot.
+- Posisi area docking.
+- Tiga segmen perjalanan yang terdiri dari titik-titik jalur, pose berhenti, dan aksi.
 
-Berisi fungsi `catmull_rom()` untuk membentuk jalur halus, `pure_pursuit()` untuk menghitung kecepatan linear dan sudut robot, `wrap()` untuk menormalkan sudut, dan `PoseTracker` untuk menyesuaikan pose odometri terhadap koordinat lapangan.
+Pemisahan konfigurasi ini memudahkan perubahan koordinat tanpa harus mengubah seluruh logika pada node misi.
 
-### 3. `generate_world.py` dan `kki_asv_world.sdf`
+### 2. `planner.py` – Perencanaan dan Pengendalian Jalur
 
-`generate_world.py` menyusun berkas SDF menggunakan konfigurasi dari `course.py`. File SDF berisi lantai, objek marker, kotak, dermaga, robot differential-drive, plugin gerak/odometri, dan sensor kamera.
+File ini berisi fungsi utama:
 
-### 4. `mission.py`
+- `catmull_rom()` membentuk jalur halus dari sejumlah titik waypoint.
+- `pure_pursuit()` menentukan target pada jalur dan menghitung kecepatan linear serta angular berdasarkan pose robot.
+- `wrap()` menormalkan nilai sudut agar berada pada rentang sudut yang sesuai.
+- `PoseTracker` menyesuaikan data pose dari odometri Gazebo ke koordinat lapangan yang digunakan oleh konfigurasi misi.
 
-Node ROS 2 utama. Node membaca pose dari `/ground_truth` dan gambar dari `/camera/image_raw`, lalu mengirim perintah gerak ke `/cmd_vel`. Node mengatur urutan navigasi, penyelarasan orientasi, jeda aksi, pengambilan foto, dan status penyelesaian. Pemeriksaan warna dilakukan menggunakan HSV dan kontur OpenCV.
+### 3. `generate_world.py` – Pembentukan World Gazebo
 
-Node juga menerbitkan marker lapangan dan robot, jalur rencana, jejak robot, TF `map` ke `base_link`, serta gambar foto terakhir untuk visualisasi.
+Program ini menggunakan konfigurasi pada `course.py` untuk menghasilkan file world SDF. Dengan demikian, perubahan pada koordinat atau objek lapangan dapat diterapkan kembali ke file simulasi.
 
-### 5. `kki.rviz`
+### 4. `kki_asv_world.sdf` – Lingkungan Simulasi
 
-Konfigurasi RViz dengan fixed frame `map`. Tampilan mencakup marker lapangan, marker robot, jalur rencana, jejak robot, kamera langsung, dan foto terakhir.
+File SDF memuat lantai, marker merah–hijau, kotak biru dan hijau, area docking, model robot, sensor kamera, plugin *differential drive*, dan publisher odometri.
 
-### 6. `test_plan.py`
+Pada versi yang didokumentasikan, model robot menggunakan dua roda penggerak dan roda caster. Kamera simulasi menghasilkan citra pada topic `/camera/image_raw`.
 
-Program pengujian algoritma jalur secara numerik. Program ini tidak memerlukan ROS 2 atau Gazebo karena hanya menggunakan fungsi dari `course.py` dan `planner.py`.
+### 5. `mission.py` – Node Utama Misi
 
-## F. Metode / Alur Praktikum
+Node ROS 2 ini menjalankan alur misi. Fungsinya meliputi:
 
-1. Menentukan ukuran dan koordinat area lintasan pada `course.py`.
-2. Menghasilkan atau memuat world SDF di Gazebo.
-3. Menghubungkan topik Gazebo dan ROS 2 dengan `ros_gz_bridge`.
-4. Menjalankan node `mission.py` untuk membaca pose dan kamera.
-5. Membentuk jalur dari titik misi dan menjalankan Pure Pursuit.
-6. Mengarahkan robot ke titik akhir setiap segmen dan menyelaraskan orientasinya.
-7. Mengambil foto pada segmen kotak biru dan kotak hijau.
-8. Menjalankan segmen terakhir menuju area docking.
-9. Memantau visualisasi melalui RViz dan jendela OpenCV.
-10. Menjalankan `test_plan.py` untuk memeriksa logika jalur secara terpisah.
+- Membaca odometri dari `/ground_truth`.
+- Membaca citra kamera dari `/camera/image_raw`.
+- Mengirim perintah gerak melalui `/cmd_vel`.
+- Membentuk jalur dari waypoint dan menjalankan Pure Pursuit.
+- Menyelaraskan orientasi robot di akhir segmen.
+- Mengambil dan menyimpan foto pada segmen kotak biru dan hijau.
+- Menerbitkan gambar hasil foto melalui `/dashboard/image`.
+- Menerbitkan marker, jalur rencana, jejak robot, dan TF untuk RViz 2.
 
-## G. Hasil Pengujian yang Tersedia
+Node menggunakan status `WAIT_ODOM`, `NAV`, `ALIGN`, `ACT`, dan `DONE` untuk mengatur urutan kerjanya.
 
-Uji `test_plan.py` telah dijalankan pada kode dalam arsip. Hasilnya:
+### 6. `config/ros_gz_bridge.yaml` – Konfigurasi Komunikasi
+
+File YAML ini mendefinisikan pemetaan topic antara ROS 2 dan Gazebo:
+
+| Topic ROS 2 | Arah | Tipe ROS 2 | Tipe Gazebo |
+|---|---|---|---|
+| `/cmd_vel` | ROS 2 ke Gazebo | `geometry_msgs/msg/Twist` | `gz.msgs.Twist` |
+| `/ground_truth` | Gazebo ke ROS 2 | `nav_msgs/msg/Odometry` | `gz.msgs.Odometry` |
+| `/camera/image_raw` | Gazebo ke ROS 2 | `sensor_msgs/msg/Image` | `gz.msgs.Image` |
+
+Pemetaan ini perlu diverifikasi saat dijalankan pada komputer dengan versi ROS 2 dan Gazebo yang digunakan.
+
+### 7. `kki.rviz` – Konfigurasi Visualisasi
+
+File ini menentukan tampilan RViz 2 dengan fixed frame `map`. Konfigurasi menampilkan marker lapangan, marker robot, jalur rencana, jejak robot, serta tampilan gambar kamera/foto.
+
+### 8. `test_plan.py` – Pengujian Numerik
+
+File ini menjalankan fungsi perencanaan dari `course.py` dan `planner.py` menggunakan model gerak numerik sederhana. Pengujian dapat dijalankan tanpa mengaktifkan ROS 2 atau Gazebo. Oleh karena itu, hasil file ini harus dibedakan dari hasil pengujian runtime simulasi terintegrasi.
+
+## G. Arsitektur dan Alur Kerja Sistem
+
+Alur komunikasi utama sistem adalah:
+
+```text
+course.py ──> generate_world.py ──> kki_asv_world.sdf ──> Gazebo Harmonic
+    │                                                        │
+    └──> mission.py <── planner.py                           │
+             │                                                │
+             ├── /cmd_vel ── ROS 2 ↔ ros_gz_bridge ───────────┘
+             ├── /ground_truth <──── ros_gz_bridge <── Gazebo
+             ├── /camera/image_raw <─ ros_gz_bridge <── Gazebo
+             ├── OpenCV: pemeriksaan warna dan foto
+             └── RViz 2: /field_markers, /robot_markers,
+                         /plan, /trail, dan TF map → base_link
+```
+
+Urutan kerja misi:
+
+1. Konfigurasi lapangan dan waypoint dibaca dari `course.py`.
+2. World SDF dijalankan pada Gazebo Harmonic.
+3. `ros_gz_bridge` menghubungkan topic yang diperlukan oleh node misi.
+4. `mission.py` menunggu pesan odometri sebelum memulai navigasi.
+5. `planner.py` membentuk jalur dan menghitung perintah gerak.
+6. Robot mengikuti segmen pertama menuju area kotak biru.
+7. Robot menyelaraskan orientasi, berhenti sejenak, dan mengambil foto.
+8. Robot melanjutkan segmen kedua menuju area kotak hijau dan mengambil foto.
+9. Robot menjalankan segmen ketiga menuju pose docking.
+10. Informasi jalur dan pergerakan ditampilkan melalui RViz 2.
+
+## H. Metode Pelaksanaan Praktikum
+
+1. Memeriksa dan menyesuaikan konfigurasi lapangan pada `course.py`.
+2. Menghasilkan world menggunakan `generate_world.py` atau menggunakan `kki_asv_world.sdf` yang tersedia.
+3. Menjalankan Gazebo Harmonic dengan file world tersebut.
+4. Menjalankan bridge menggunakan konfigurasi `config/ros_gz_bridge.yaml`.
+5. Memastikan topic odometri, kamera, dan perintah gerak tersedia.
+6. Menjalankan node utama `mission.py`.
+7. Menjalankan RViz 2 menggunakan konfigurasi `kki.rviz`.
+8. Mengamati pergerakan robot, status misi, jalur, marker, dan data kamera.
+9. Memeriksa foto kotak biru dan hijau yang dihasilkan.
+10. Menjalankan `test_plan.py` sebagai pengujian numerik terpisah.
+11. Menyimpan screenshot dan video demonstrasi sebagai dokumentasi hasil praktikum.
+
+## I. Cara Menjalankan Program
+
+Pastikan dependensi Ubuntu/ROS 2 yang sesuai telah terpasang. Contoh instalasi paket utama:
+
+```bash
+sudo apt update
+sudo apt install ros-jazzy-ros-gz python3-numpy python3-opencv
+```
+
+Pada setiap terminal ROS 2:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+```
+
+Jalankan komponen pada terminal terpisah dari direktori root proyek.
+
+**Terminal 1 – Gazebo:**
+
+```bash
+gz sim -r kki_asv_world.sdf
+```
+
+**Terminal 2 – ROS 2/Gazebo bridge:**
+
+```bash
+ros2 launch ros_gz_bridge ros_gz_bridge.launch.py \
+  bridge_name:=kki_bridge \
+  config_file:="$PWD/config/ros_gz_bridge.yaml"
+```
+
+**Terminal 3 – Node misi:**
+
+```bash
+python3 mission.py
+```
+
+**Terminal 4 – RViz 2:**
+
+```bash
+rviz2 -d kki.rviz
+```
+
+Pemeriksaan topic dapat dilakukan dengan:
+
+```bash
+ros2 topic list | grep -E 'cmd_vel|ground_truth|camera/image_raw'
+ros2 topic echo /ground_truth --once
+```
+
+Untuk pengujian numerik mandiri:
+
+```bash
+python3 test_plan.py
+```
+
+## J. Hasil Pengujian dan Bukti Praktikum
+
+### 1. Hasil pengujian numerik
+
+Keluaran pengujian `test_plan.py` yang tersedia pada proyek adalah:
 
 ```text
 photo_blue ok [3.2, 6.29, -1.52]
@@ -83,40 +228,80 @@ dock ok [24.6, 2.41, -0.07]
 total 130 s, jarak min ke marker/kotak 0.83 m
 ```
 
-Berdasarkan keluaran tersebut, ketiga segmen pada pengujian numerik mencapai kondisi `ok`: segmen menuju kotak biru, segmen menuju kotak hijau, dan segmen docking. Estimasi waktu total pada model uji adalah sekitar 130 detik. Jarak minimum yang dihitung oleh skrip terhadap marker/kotak yang dimasukkan dalam pemeriksaan adalah 0,83 meter.
+Interpretasi:
 
-**Catatan validitas hasil:** pengujian di atas hanya menguji perhitungan jalur dan model gerak numerik di `test_plan.py`. Pengujian tersebut tidak menjalankan Gazebo, ROS 2 bridge, kamera, atau perangkat robot nyata. Karena itu, hasil tersebut tidak boleh ditulis sebagai keberhasilan uji sistem terintegrasi.
+- Ketiga segmen (`photo_blue`, `photo_green`, dan `dock`) mencapai status `ok` pada model numerik dalam skrip.
+- Estimasi waktu simulasi numerik pada skrip adalah sekitar 130 detik.
+- Jarak minimum yang dilaporkan skrip terhadap marker/kotak yang masuk ke daftar pemeriksaan adalah 0,83 meter.
 
-## H. Hasil yang Diharapkan saat Sistem Terintegrasi Dijalankan
+**Batas interpretasi:** hasil ini merupakan pengujian algoritma dan model gerak sederhana di `test_plan.py`. Angka 130 detik dan 0,83 meter bukan hasil pengukuran langsung dari simulasi Gazebo.
 
-Jika Gazebo, bridge, dan node ROS 2 berjalan serta topik tersedia, sistem dirancang untuk:
+### 2. Bukti visual simulasi
 
-- Menggerakkan robot mengikuti jalur tiga segmen.
-- Berhenti dan mengambil gambar di area kotak biru dan hijau.
-- Menyimpan gambar ke direktori `~/kki_photos`.
-- Meneruskan gambar hasil foto ke `/dashboard/image`.
-- Menampilkan marker, jalur rencana, dan jejak robot di RViz.
-- Menghentikan perintah gerak ketika status misi mencapai `DONE`.
+Screenshot berikut disimpan di `docs/screenshots/` dan ditampilkan kembali pada README repository.
 
-Bagian ini merupakan perilaku yang didefinisikan di program, bukan laporan pengujian runtime yang telah diverifikasi dari arsip.
+#### Lingkungan dan robot di Gazebo
 
-## I. Kendala dan Batasan
+![Gazebo environment](screenshots/01_gazebo.png)
 
-1. File awal tidak menyertakan konfigurasi bridge ROS 2–Gazebo. Repositori GitHub-ready menambahkan `config/ros_gz_bridge.yaml` berdasarkan topik dan tipe pesan yang digunakan kode.
-2. Node misi menunggu `/ground_truth`; jika bridge atau topik odometri belum aktif, misi tidak akan mulai bergerak.
-3. Deteksi warna menggunakan nilai ambang HSV tetap, sehingga pencahayaan dan kualitas citra dapat memengaruhi deteksi.
-4. GUI OpenCV memerlukan lingkungan desktop yang mendukung jendela grafis.
-5. Repositori belum dilengkapi `package.xml`, `setup.py`, atau launch file ROS 2 khusus.
-6. Belum ada bukti pengujian pada robot fisik di dalam berkas yang diberikan.
+#### Visualisasi RViz 2
 
-## J. Kesimpulan
+![RViz visualization](screenshots/02_rviz.png)
 
-Praktikum ini menghasilkan rancangan simulasi robot darat berbasis ROS 2 dan Gazebo Harmonic dengan lintasan, algoritma pembentukan jalur Catmull–Rom, pengendali Pure Pursuit, pemrosesan citra warna, dan visualisasi RViz. Uji numerik yang tersedia menunjukkan tiga segmen jalur dapat mencapai status `ok` pada model perhitungan yang digunakan. Validasi selanjutnya perlu dilakukan dengan menjalankan Gazebo, memastikan komunikasi melalui `ros_gz_bridge`, lalu menguji node misi dan hasil visualisasi secara terintegrasi.
+#### Hasil foto kotak biru
 
-## K. Saran Pengembangan
+![Blue box photo](screenshots/03_blue_box_photo.png)
 
-- Menambahkan launch file untuk menjalankan Gazebo, bridge, node misi, dan RViz secara lebih praktis.
-- Menambahkan uji otomatis untuk pemeriksaan topik dan validasi SDF.
-- Mengkalibrasi ambang HSV dari beberapa kondisi pencahayaan.
-- Menambahkan pencatatan hasil eksperimen, waktu tempuh aktual, dan galat lintasan dari simulasi terintegrasi.
-- Menambahkan dokumentasi tangkapan layar hasil Gazebo dan RViz setelah pengujian runtime dilakukan.
+#### Hasil foto kotak hijau
+
+![Green box photo](screenshots/04_green_box_photo.png)
+
+### 3. Video demonstrasi
+
+Video demonstrasi proyek dirujuk melalui bagian **Project Demonstration Video** pada [README repository](../README.md). Pastikan tautan video pada README dapat diakses oleh dosen sebelum repository dikumpulkan.
+
+### 4. Ringkasan bukti
+
+| Bukti | Tujuan dokumentasi |
+|---|---|
+| Screenshot Gazebo | Menunjukkan lingkungan dan model robot di simulator |
+| Screenshot RViz 2 | Menunjukkan visualisasi jalur, marker, pose, atau jejak robot |
+| Foto kotak biru | Mendokumentasikan hasil pengambilan gambar pada target biru |
+| Foto kotak hijau | Mendokumentasikan hasil pengambilan gambar pada target hijau |
+| Video demonstrasi | Menunjukkan urutan kerja dan perilaku sistem dalam bentuk video |
+| Output `test_plan.py` | Menunjukkan hasil uji numerik perencanaan jalur |
+
+## K. Pembahasan
+
+Proyek memisahkan konfigurasi lintasan, algoritma perencanaan, pembentukan world, dan eksekusi misi ke dalam file yang berbeda. Pembagian ini membuat perubahan pada waypoint lebih terarah dan memudahkan pemeriksaan fungsi setiap komponen.
+
+Catmull–Rom digunakan untuk membentuk jalur halus dari waypoint, sementara Pure Pursuit menggunakan pose robot dan titik target pada jalur untuk menghitung perintah kecepatan. Node misi mengatur perpindahan antarsegmen dan aksi foto. Data odometri dan kamera diteruskan dari Gazebo ke ROS 2, sedangkan perintah kecepatan diteruskan dari ROS 2 ke Gazebo melalui bridge.
+
+Pemrosesan kamera menggunakan ruang warna HSV untuk membuat mask warna biru dan hijau. Program kemudian mengambil kontur terbesar dan memeriksa pendekatan jumlah sisi poligon. Pendekatan ini merupakan pemeriksaan visual sederhana; hasilnya dapat dipengaruhi kondisi pencahayaan, warna material, jarak, sudut kamera, dan kualitas citra.
+
+Bukti screenshot dan video melengkapi hasil numerik karena memperlihatkan keluaran visual dari pengerjaan. Masing-masing jenis bukti memiliki fungsi berbeda: screenshot mendokumentasikan tampilan pada kondisi tertentu, video memperlihatkan urutan demonstrasi, sedangkan `test_plan.py` memeriksa planner dalam model gerak numerik.
+
+## L. Kendala dan Batasan
+
+1. Model pada world saat ini adalah robot darat berpenggerak diferensial; belum merupakan model kendaraan permukaan air.
+2. `test_plan.py` menggunakan model gerak numerik sederhana dan tidak menggantikan uji integrasi ROS 2/Gazebo.
+3. Deteksi kotak menggunakan ambang HSV tetap sehingga dapat dipengaruhi pencahayaan dan kondisi citra.
+4. Node misi dijalankan langsung sebagai skrip Python. Repository belum menyediakan struktur package ROS 2 lengkap berupa `package.xml`, `setup.py`, dan launch file khusus.
+5. Pemetaan topic pada bridge perlu diperiksa pada lingkungan ROS 2 dan Gazebo tempat proyek dijalankan.
+6. Dokumentasi yang tersedia berfokus pada simulasi; tidak ada hasil pengujian perangkat keras robot nyata yang dinyatakan dalam laporan ini.
+
+## M. Kesimpulan
+
+Praktikum ini menghasilkan proyek simulasi navigasi robot bergerak menggunakan ROS 2 Jazzy dan Gazebo Harmonic. Source code memisahkan konfigurasi lintasan, pembentukan world, perencanaan jalur, pengendalian misi, komunikasi topic, pemrosesan citra, dan visualisasi RViz 2.
+
+Pengujian numerik `test_plan.py` menunjukkan bahwa tiga segmen misi mencapai status `ok` pada model gerak yang digunakan dalam skrip. Dokumentasi screenshot Gazebo, RViz 2, hasil foto kotak biru dan hijau, serta video demonstrasi disediakan sebagai bukti visual pekerjaan. Hasil numerik dan bukti visual tersebut harus dibaca sesuai ruang lingkup masing-masing; hasil uji numerik tidak boleh dianggap sebagai metrik pengukuran langsung dari Gazebo.
+
+## N. Saran Pengembangan
+
+1. Memastikan model dan istilah proyek sesuai dengan spesifikasi tugas KKI yang sebenarnya.
+2. Membuat package ROS 2 lengkap agar program dapat dibangun dan dijalankan melalui `colcon` serta launch file.
+3. Menambahkan pemeriksaan otomatis untuk validitas SDF dan ketersediaan topic bridge.
+4. Menguji perpindahan state misi dan perilaku saat odometri atau kamera terputus.
+5. Mencatat metrik runtime seperti waktu misi aktual, galat lintasan, tingkat keberhasilan deteksi, dan jumlah foto yang tersimpan.
+6. Menguji ambang HSV pada variasi pencahayaan dan jarak kamera.
+7. Menambahkan tanggal, konfigurasi, dan kondisi pengujian pada setiap catatan demonstrasi agar hasil lebih mudah direproduksi.
