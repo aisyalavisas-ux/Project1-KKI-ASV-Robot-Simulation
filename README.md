@@ -263,9 +263,12 @@ The following figures document the Gazebo environment, RViz visualization, and t
 
 ## Project Demonstration Video
 
-The demonstration video is stored separately to keep the Git repository lightweight.
+## Project Demonstration Video
 
-**Video link:** Add the shareable YouTube or Google Drive URL here after setting its access to *Unlisted* or *Anyone with the link – Viewer*.
+The demonstration video shows the robot simulation, autonomous navigation,
+RViz visualization, and blue and green box image capture.
+
+[▶ Watch Project Demonstration](https://drive.google.com/drive/folders/1jkNMkO_0L789tepR6YuTf7T6vdQblZ1S?usp=sharing)
 
 ## Testing and Results
 
